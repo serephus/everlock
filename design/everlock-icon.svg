@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2E383C"/>
+      <stop offset="1" stop-color="#272E33"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="38%" r="62%">
+      <stop offset="0" stop-color="#A7C080" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#A7C080" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Everforest dark canvas -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+
+  <!-- Green badge -->
+  <circle cx="512" cy="512" r="300" fill="#A7C080"/>
+
+  <!-- Lock shackle -->
+  <path
+      d="M428 492 V 444 a84 84 0 0 1 168 0 V 492"
+      fill="none"
+      stroke="#272E33"
+      stroke-width="44"
+      stroke-linecap="round"/>
+
+  <!-- Lock body -->
+  <rect x="380" y="476" width="264" height="232" rx="52" fill="#272E33"/>
+
+  <!-- Keyhole -->
+  <circle cx="512" cy="568" r="22" fill="#A7C080"/>
+  <rect x="500" y="584" width="24" height="52" rx="12" fill="#A7C080"/>
+</svg>

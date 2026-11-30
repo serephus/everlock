@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Everforest green badge -->
+    <path
+        android:fillColor="#A7C080"
+        android:pathData="M54,22.4 a31.6,31.6 0 1,0 0,63.2 a31.6,31.6 0 1,0 0,-63.2 Z" />
+
+    <!-- Lock shackle -->
+    <path
+        android:pathData="M45.1,51.9 V46.8 a8.86,8.86 0 0 1 17.72,0 V51.9"
+        android:strokeColor="#272E33"
+        android:strokeWidth="4.64"
+        android:strokeLineCap="round" />
+
+    <!-- Lock body -->
+    <path
+        android:fillColor="#272E33"
+        android:pathData="M40.1,55.7 a5.5,5.5 0 0 1 5.5,-5.5 h16.8 a5.5,5.5 0 0 1 5.5,5.5 v13.5 a5.5,5.5 0 0 1 -5.5,5.5 h-16.8 a5.5,5.5 0 0 1 -5.5,-5.5 Z" />
+
+    <!-- Keyhole -->
+    <path
+        android:fillColor="#A7C080"
+        android:pathData="M54,57.58 a2.32,2.32 0 1,0 0,4.64 a2.32,2.32 0 1,0 0,-4.64 Z" />
+    <path
+        android:fillColor="#A7C080"
+        android:pathData="M54,61.6 a1.27,1.27 0 0 1 1.27,1.27 v2.95 a1.27,1.27 0 0 1 -2.54,0 v-2.95 a1.27,1.27 0 0 1 1.27,-1.27 Z" />
+</vector>

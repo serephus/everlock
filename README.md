@@ -1,0 +1,155 @@
+# Everlock
+
+Everlock is a minimalist, Everforest-themed Android client for TTLock smart locks.
+It signs in with a normal TTLock account, lists the eKeys shared with that account,
+and unlocks locks over Bluetooth using TTLock's SDK.
+
+> No credentials are committed to this repository. TTLock client credentials are
+> injected at build time; the resulting APK contains them, so publish source — not
+> APKs built with your real credentials.
+
+## Configuration
+
+Get `client_id` / `client_secret` from your app at <https://cnopen.ttlock.com>.
+Inject them at build time, either as environment variables:
+
+```console
+TTLOCK_CLIENT_ID=... \
+TTLOCK_CLIENT_SECRET=... \
+nix run .#apk
+```
+
+or in the gitignored `local.properties`:
+
+```properties
+TTLOCK_CLIENT_ID=...
+TTLOCK_CLIENT_SECRET=...
+TTLOCK_BASE_URL=https://cnapi.ttlock.com/
+```
+
+You can also pass Gradle properties (`-PTTLOCK_CLIENT_ID=...`). Precedence is
+environment → Gradle property → `local.properties` → dummy placeholder. Without
+credentials the app builds but login reports a configuration error.
+
+The “回调地址” on cnopen is a server-side event webhook, not an OAuth redirect URI,
+and is not needed for this mobile-only app.
+
+## Toolchain
+
+| Component | Version |
+| --- | --- |
+| JDK | 21 |
+| Gradle | 8.14.4 (nixpkgs `gradle_8`) |
+| Android Gradle Plugin | 8.13.2 |
+| Kotlin | 2.2.21 |
+| compileSdk / targetSdk | 36 |
+| minSdk | 26 |
+| Compose BOM | 2025.12.01 |
+
+There is no Gradle wrapper. Everything runs the Gradle from this flake, so nothing
+is downloaded from `services.gradle.org`. Keep `platformVersions` /
+`buildToolsVersions` in `flake.nix`, `gradle/libs.versions.toml` and
+`app/build.gradle.kts` (`compileSdk`, `buildToolsVersion`) in sync when bumping
+any of these.
+
+## Common commands
+
+Inside `nix develop`:
+
+```console
+gradle assembleDebug         # build the debug APK
+gradle installDebug          # install on a connected device/emulator
+gradle lintDebug
+gradle testDebugUnitTest
+```
+
+Or through the flake apps (they locate the repo root, so they work from any
+subdirectory):
+
+```console
+nix run .#apk       # assembleDebug
+nix run .#install   # installDebug
+nix run .#lint
+nix run .#test
+nix run .#release   # assembleRelease
+nix run .#clean
+```
+
+`.#apk` is the default app, so `nix run .` builds the debug APK.
+
+> The apps shell out to Gradle outside the Nix sandbox. Nixpkgs no longer provides
+> `buildGradleAndroidApplication`, and a reproducible offline Gradle build would
+> require vendoring every Maven artifact.
+
+## NixOS notes
+
+The dev shell exports
+`GRADLE_OPTS=-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2`
+because the aapt2 binary that AGP downloads from Maven is built for generic Linux
+and cannot run on NixOS.
+
+If you invoke Gradle outside the dev shell (for example from Android Studio, which
+also needs to be pointed at the Nix Gradle instead of a wrapper), set the same
+property yourself.
+
+## Emulator
+
+```console
+nix develop .#emulator
+avdmanager create avd -n everlock -k "system-images;android-36;google_apis_playstore;x86_64"
+emulator -avd everlock
+```
+
+The emulator shell is only exposed on x86_64 hosts. Hardware acceleration needs
+`/dev/kvm` (add your user to the `kvm` group on NixOS).
+
+## Project identity
+
+- Package / applicationId: `dev.serephus.everlock`
+- Root project: `everlock` (`settings.gradle.kts`)
+- App name: `Everlock` (`app/src/main/res/values/strings.xml`)
+
+TTLock-specific classes (`TtlockConfig`, `TtlockApi`, `TtlockRepository`,
+`TtlockBleUnlocker`) intentionally keep the TTLock name because they wrap the
+TTLock platform/SDK.
+
+## Dependencies
+
+All versions are in `gradle/libs.versions.toml`. Add an entry there and reference
+it as `libs.<alias>` in `app/build.gradle.kts`. Dependabot updates Gradle,
+GitHub Actions and Nix inputs weekly.
+
+## Repository settings
+
+The flake also declares the GitHub repository itself through
+[nixit](https://github.com/serephus/nixit) (`githubRepositories.everlock`):
+description, topics, merge/auto-merge policy, rulesets and Actions defaults. The
+repository is configured as **public** because no secrets are committed. The `pr`
+ruleset requires a status check named `build`, which is why the CI job carries that
+exact name.
+
+## Signing
+
+Debug builds work out of the box. For release builds create `keystore.properties`
+in the project root (gitignored):
+
+```properties
+storeFile=release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Without it, `assembleRelease` falls back to the debug signing key. That is fine for
+local testing but not for publishing.
+
+## Layout
+
+```text
+flake.nix                  # devShells (default, emulator), apps, GitHub repo settings
+flake.lock                 # nixpkgs, flake-utils, nixit pins
+app/build.gradle.kts       # Android module, signing, dependencies
+gradle/libs.versions.toml  # version catalog
+app/src/main/kotlin/       # Compose UI (MainActivity, EverlockApp, screens, theme)
+app/src/test/              # JVM unit tests
+```
