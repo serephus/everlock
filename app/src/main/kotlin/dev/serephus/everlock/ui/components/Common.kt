@@ -26,13 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.serephus.everlock.data.LockStatus
 import dev.serephus.everlock.data.ThemeMode
-import java.util.Locale
 
 @Composable
 fun EverlockLogo(
@@ -60,8 +60,9 @@ fun SectionLabel(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
     Text(
-        text = text.uppercase(Locale.getDefault()),
+        text = text.uppercase(locale),
         modifier = modifier.padding(start = 6.dp, bottom = 8.dp),
         style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
