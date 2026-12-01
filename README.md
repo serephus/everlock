@@ -39,10 +39,10 @@ and is not needed for this mobile-only app.
 | Component | Version |
 | --- | --- |
 | JDK | 21 |
-| Gradle | 8.14.4 (nixpkgs `gradle_8`) |
-| Android Gradle Plugin | 8.13.2 |
-| Kotlin | 2.2.21 |
-| compileSdk / targetSdk | 36 |
+| Gradle | 9.9.3 (nixpkgs `gradle_9`) |
+| Android Gradle Plugin | 9.2.1 |
+| Kotlin | 2.4.21 |
+| compileSdk / targetSdk | 37 |
 | minSdk | 26 |
 | Compose BOM | 2025.12.01 |
 
@@ -84,7 +84,7 @@ nix run .#clean
 ## NixOS notes
 
 The dev shell exports
-`GRADLE_OPTS=-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/36.0.0/aapt2`
+`GRADLE_OPTS=-Dorg.gradle.project.android.aapt2FromMavenOverride=$ANDROID_HOME/build-tools/37.0.0/aapt2`
 because the aapt2 binary that AGP downloads from Maven is built for generic Linux
 and cannot run on NixOS.
 
@@ -96,7 +96,7 @@ property yourself.
 
 ```console
 nix develop .#emulator
-avdmanager create avd -n everlock -k "system-images;android-36;google_apis_playstore;x86_64"
+avdmanager create avd -n everlock -k "system-images;android-37.0;google_apis_playstore_ps16k;x86_64"
 emulator -avd everlock
 ```
 
