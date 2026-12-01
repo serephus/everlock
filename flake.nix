@@ -110,7 +110,7 @@
         lib = pkgs.lib;
 
         jdk = pkgs.jdk21;
-        gradle = pkgs.gradle_8;
+        gradle = pkgs.gradle_9;
 
         # Keep these in sync with gradle/libs.versions.toml and
         # gradle/wrapper/gradle-wrapper.properties.
@@ -118,8 +118,8 @@
           extra:
           pkgs.androidenv.composeAndroidPackages (
             {
-              platformVersions = [ "36" ];
-              buildToolsVersions = [ "36.0.0" ];
+              platformVersions = [ "37" ];
+              buildToolsVersions = [ "37.0.0" ];
               includeCmake = false;
               includeNDK = false;
               includeSources = false;
@@ -158,7 +158,7 @@
             ANDROID_SDK_ROOT = androidHome composition;
             # NixOS cannot run the generic-Linux aapt2 that AGP downloads from
             # Maven, so point AGP at the SDK's patched copy instead.
-            GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidHome composition}/build-tools/36.0.0/aapt2";
+            GRADLE_OPTS = "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidHome composition}/build-tools/37.0.0/aapt2";
 
             shellHook = ''
               export ANDROID_AVD_HOME="$PWD/.android/avd"
@@ -196,7 +196,7 @@
                 export JAVA_HOME="${jdk.home}"
                 export ANDROID_HOME="${androidHome sdk}"
                 export ANDROID_SDK_ROOT="$ANDROID_HOME"
-                export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidHome sdk}/build-tools/36.0.0/aapt2"
+                export GRADLE_OPTS="-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidHome sdk}/build-tools/37.0.0/aapt2"
                 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 
                 exec ${gradle}/bin/gradle --no-daemon ${task} "$@"

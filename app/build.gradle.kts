@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
@@ -51,13 +50,13 @@ val ttlockBaseUrl = secret("TTLOCK_BASE_URL", "https://cnapi.ttlock.com/")
 
 android {
     namespace = "dev.serephus.everlock"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "dev.serephus.everlock"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
 
@@ -116,6 +115,11 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        implementation(libs.androidx.vectordrawable)
+        implementation(libs.androidx.vectordrawable.animated)
+    }
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
