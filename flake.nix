@@ -118,7 +118,7 @@
           extra:
           pkgs.androidenv.composeAndroidPackages (
             {
-              platformVersions = [ "37" ];
+              platformVersions = [ "37.1" ];
               buildToolsVersions = [ "37.0.0" ];
               includeCmake = false;
               includeNDK = false;
@@ -129,6 +129,7 @@
 
         sdk = androidComposition { };
         emulatorSdk = androidComposition {
+          platformVersions = [ "37.0" ];
           includeEmulator = true;
           includeSystemImages = true;
           systemImageTypes = [ "google_apis_playstore" ];
