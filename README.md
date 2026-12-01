@@ -42,7 +42,7 @@ and is not needed for this mobile-only app.
 | Gradle | 9.9.3 (nixpkgs `gradle_9`) |
 | Android Gradle Plugin | 9.2.1 |
 | Kotlin | 2.4.21 |
-| compileSdk / targetSdk | 37 |
+| compileSdk / targetSdk | 37.1 / 37 |
 | minSdk | 26 |
 | Compose BOM | 2025.12.01 |
 
@@ -96,7 +96,7 @@ property yourself.
 
 ```console
 nix develop .#emulator
-avdmanager create avd -n everlock -k "system-images;android-37.0;google_apis_playstore_ps16k;x86_64"
+avdmanager create avd -n everlock -k "system-images;android-37.0;google_apis_playstore;x86_64"
 emulator -avd everlock
 ```
 
