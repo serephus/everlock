@@ -5,10 +5,8 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Everforest green badge -->
-    <path
-        android:fillColor="#A7C080"
-        android:pathData="M54,22.4 a31.6,31.6 0 1,0 0,63.2 a31.6,31.6 0 1,0 0,-63.2 Z" />
+    <!-- No badge: the launcher's own mask defines the icon shape, so only the
+         padlock is drawn here on top of the full-bleed green background. -->
 
     <!-- Lock shackle -->
     <path
