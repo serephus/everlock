@@ -125,9 +125,10 @@
         appId = "dev.serephus.everlock";
         activity = "${appId}/.MainActivity";
 
-        # Gradle's APK outputs, relative to the project root.
+        # Gradle's APK/AAB outputs, relative to the project root.
         debugApk = "app/build/outputs/apk/debug/app-debug.apk";
         releaseApk = "app/build/outputs/apk/release/app-release.apk";
+        releaseAab = "app/build/outputs/bundle/release/app-release.aab";
 
         # Keep these in sync with gradle/libs.versions.toml.
         androidComposition =
@@ -234,14 +235,14 @@
             meta.description = description;
           };
 
-        # Build an APK and copy it into the current directory, like the Rust
+        # Build an APK/AAB and copy it into the current directory, like the Rust
         # tuner's `nix run .#build` does. An optional argument overrides the
         # output path.
         mkBuildApp =
           {
             name,
             task,
-            apk,
+            artifact,
             defaultOutput,
             description,
           }:
@@ -261,7 +262,7 @@
                   out=''${1:-${defaultOutput}}
 
                   ${gradle}/bin/gradle --no-daemon ${task}
-                  cp -f ${apk} "$out"
+                  cp -f ${artifact} "$out"
                   chmod u+w "$out"
                   echo "wrote $out ($(du -h "$out" | cut -f1))"
                 '';
@@ -331,10 +332,15 @@
             meta.description = description;
           };
 
-        # Sign (or re-sign) an APK with the user's key: a local keystore, or a
-        # PKCS#11 token such as a YubiKey. Adapted from the tuner flake.
+        # Sign (or re-sign) an APK or an AAB with the user's key: a local
+        # keystore, or a PKCS#11 token such as a YubiKey. Adapted from the
+        # tuner flake.
         #
-        # The PIN is prompted for and passed to apksigner through the
+        # APKs are signed with apksigner (v1/v2/v3 signatures); AABs are plain
+        # JARs, so they are signed with jarsigner (the v1 JAR signature Play
+        # expects).
+        #
+        # The PIN is prompted for and passes to the signer through the
         # environment of that one process: it never appears in argv (`ps`) or
         # shell history.
         #
@@ -352,6 +358,7 @@
               pkgs.coreutils
               pkgs.gnused
               pkgs.gnugrep
+              pkgs.zip
             ]
           }:${androidHome sdk}/build-tools/${buildToolsVersion}:$PATH
 
@@ -360,10 +367,12 @@
 
           usage() {
             cat <<'EOF'
-          usage: everlock-sign [options] [APK]
+          usage: everlock-sign [options] [APK|AAB]
                  (default: ./app/build/outputs/apk/release/app-release.apk)
 
-          Signs (or re-signs) an APK in place.
+          Signs (or re-signs) an APK or an AAB in place. The kind is inferred
+          from the file name: *.aab is signed with jarsigner, anything else
+          with apksigner.
 
           Keystore (default)
             EVERLOCK_KEYSTORE           default: ~/.android/everlock-release.keystore
@@ -396,7 +405,7 @@
                 9c pubkey.pem
               ykman piv certificates generate --subject "CN=... upload" 9c pubkey.pem
             * a P-384/P-521 key cannot sign APKs; Android accepts RSA
-              2048/3072/4096 and EC P-256.
+              2048/3072/4096 and EC P-256. Play accepts the same for AABs.
             * touch policy "always": touch the key once per signature scheme.
             * PIN policy "always" (CKA_ALWAYS_AUTHENTICATE): Java's PKCS#11
               provider cannot re-enter the PIN for every signature, so it fails
@@ -493,7 +502,7 @@
             printf '%s' "$pin"
           }
 
-          apk=""
+          artifact=""
           alias=""
           slot=''${EVERLOCK_PKCS11_SLOT:-0}
           module=''${EVERLOCK_PKCS11_LIB:-}
@@ -509,7 +518,7 @@
               --lib) use_token=1; module=''${2:?--lib needs a value}; shift ;;
               -h | --help) usage; exit 0 ;;
               -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
-              *) apk=$1 ;;
+              *) artifact=$1 ;;
             esac
             shift
           done
@@ -536,8 +545,31 @@
             exit 1
           fi
 
-          apk=''${apk:-./app/build/outputs/apk/release/app-release.apk}
-          [[ -f $apk ]] || { echo "no such APK: $apk" >&2; exit 1; }
+          artifact=''${artifact:-./app/build/outputs/apk/release/app-release.apk}
+          [[ -f $artifact ]] || { echo "no such file: $artifact" >&2; exit 1; }
+
+          # Play takes AABs (JARs), devices take APKs. The extension decides
+          # which signer and which verifier are used.
+          is_bundle=0
+          case "$artifact" in
+            *.aab) is_bundle=1 ;;
+          esac
+
+          # Gradle signs the bundle it produces (with the debug key when no
+          # release keystore is configured). jarsigner adds a signature
+          # instead of replacing one, so the old signature files have to go
+          # first; otherwise the result fails verification. zip exits 12 when
+          # there is nothing to remove (an unsigned bundle).
+          if ((is_bundle)); then
+            status=0
+            zip -q -d "$artifact" \
+              'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.DSA' 'META-INF/*.EC' \
+              2>/dev/null || status=$?
+            if ((status != 0 && status != 12)); then
+              echo "could not remove the old signature from $artifact (zip: $status)" >&2
+              exit 1
+            fi
+          fi
 
           if ((use_token)); then
             # Yubico's own module is the one that keeps the PIV login alive
@@ -582,11 +614,12 @@
                 echo "slotListIndex=$slot"
               } >"$config"
 
-              # apksigner instantiates SunPKCS11 through reflection, and the
-              # JDK does not export that package to the unnamed module. Only the
+              # apksigner and jarsigner instantiate SunPKCS11 through
+              # reflection, and the JDK does not export that package: apksigner
+              # runs in the unnamed module, the jar tool in jdk.jartool. Only the
               # launcher's JDK_JAVA_OPTIONS accepts module options (not
               # JAVA_TOOL_OPTIONS).
-              export JDK_JAVA_OPTIONS="''${JDK_JAVA_OPTIONS:-} --add-exports jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED"
+              export JDK_JAVA_OPTIONS="''${JDK_JAVA_OPTIONS:-} --add-exports jdk.crypto.cryptoki/sun.security.pkcs11=ALL-UNNAMED --add-exports jdk.crypto.cryptoki/sun.security.pkcs11=jdk.jartool"
 
               if [[ -z ''${pin:-} ]]; then
                 pin=$(read_pin)
@@ -600,19 +633,37 @@
                 unset pin
               fi
 
-              echo "signing $apk (touch the key if it blinks)"
-              # `--provider-class` installs SunPKCS11 in the JCA: without it the
-              # KeyStore hands out a key that no provider can sign with
-              # ("No installed provider supports this key").
-              if output=$(apksigner sign \
-                --ks NONE \
-                --ks-type PKCS11 \
-                --provider-class sun.security.pkcs11.SunPKCS11 \
-                --provider-arg "$config" \
-                --ks-key-alias "$alias" \
-                --ks-pass env:EVERLOCK_PKCS11_PIN \
-                --key-pass env:EVERLOCK_PKCS11_PIN \
-                "$apk" 2>&1); then
+              echo "signing $artifact (touch the key if it blinks)"
+              # `--provider-class`/`-providerClass` installs SunPKCS11 in the
+              # JCA: without it the KeyStore hands out a key that no provider
+              # can sign with ("No installed provider supports this key").
+              ok=0
+              if ((is_bundle)); then
+                # An AAB is a JAR: jarsigner writes the v1 JAR signature Play
+                # expects. It infers SHA-256 and RSA/ECDSA from the key.
+                if output=$(jarsigner \
+                  -keystore NONE \
+                  -storetype PKCS11 \
+                  -providerClass sun.security.pkcs11.SunPKCS11 \
+                  -providerArg "$config" \
+                  -storepass:env EVERLOCK_PKCS11_PIN \
+                  "$artifact" "$alias" 2>&1); then
+                  ok=1
+                fi
+              else
+                if output=$(apksigner sign \
+                  --ks NONE \
+                  --ks-type PKCS11 \
+                  --provider-class sun.security.pkcs11.SunPKCS11 \
+                  --provider-arg "$config" \
+                  --ks-key-alias "$alias" \
+                  --ks-pass env:EVERLOCK_PKCS11_PIN \
+                  --key-pass env:EVERLOCK_PKCS11_PIN \
+                  "$artifact" 2>&1); then
+                  ok=1
+                fi
+              fi
+              if ((ok)); then
                 grep -v '^NOTE: Picked up JDK_JAVA_OPTIONS' <<<"$output" >&2 || true
                 signed=1
                 break
@@ -655,31 +706,263 @@
                 -dname "CN=Everlock, O=Everlock, C=US"
             fi
 
-            apksigner sign \
-              --ks "$keystore" \
-              --ks-pass "pass:$password" \
-              --key-pass "pass:$password" \
-              "$apk"
+            # jarsigner needs the key alias, while apksigner just takes the
+            # only key in the keystore.
+            export EVERLOCK_KEYSTORE_PASSWORD=$password
+
+            if ((is_bundle)); then
+              alias=$(LC_ALL=C keytool -list -v -keystore "$keystore" \
+                -storepass:env EVERLOCK_KEYSTORE_PASSWORD 2>/dev/null |
+                sed -n 's/^Alias name: //p' | head -1 || true)
+              if [[ -z $alias ]]; then
+                echo "no private key entry in $keystore" >&2
+                exit 1
+              fi
+              jarsigner \
+                -keystore "$keystore" \
+                -storetype PKCS12 \
+                -storepass:env EVERLOCK_KEYSTORE_PASSWORD \
+                "$artifact" "$alias"
+            else
+              apksigner sign \
+                --ks "$keystore" \
+                --ks-pass "pass:$password" \
+                --key-pass "pass:$password" \
+                "$artifact"
+            fi
           fi
 
-          apksigner verify --print-certs "$apk" | head -n 3
+          # sed reads all of its input (head would close the pipe and, with
+          # pipefail, make a successful signing look like a failure).
+          if ((is_bundle)); then
+            jarsigner -verify -certs "$artifact" | sed -n '1,4p'
+          else
+            apksigner verify --print-certs "$artifact" | sed -n '1,3p'
+          fi
         '';
+
+        # Build, sign (YubiKey with --pkcs11) and upload an AAB to Google Play
+        # in one go. The Play Developer API authenticates with a service-account
+        # JSON key; see the README for the one-time setup.
+        publish = pkgs.writeShellApplication {
+          name = "everlock-publish";
+          runtimeInputs = [
+            jdk
+            gradle
+            pkgs.curl
+            pkgs.jq
+            pkgs.openssl
+            pkgs.coreutils
+          ];
+          text = ''
+            api=https://androidpublisher.googleapis.com/androidpublisher/v3
+            upload_api=https://androidpublisher.googleapis.com/upload/androidpublisher/v3
+
+            usage() {
+              cat <<'EOF'
+            usage: everlock-publish [options] [AAB]
+
+            Builds the release AAB, signs it (YubiKey with --pkcs11) and uploads
+            it to Google Play. Without an AAB argument it runs bundleRelease
+            first; the default artifact is
+            app/build/outputs/bundle/release/app-release.aab.
+
+            Options:
+              --track NAME          internal (default), alpha, beta, production
+              --status STATE        completed (default), draft, inProgress, halted
+              --fraction N          user fraction, for --status inProgress
+              --release-name NAME   release name shown in the Play Console
+              --service-account F   Play service-account JSON, default
+                                    ~/.config/everlock/play-service-account.json
+                                    (or PLAY_SERVICE_ACCOUNT)
+              --package ID          application id, default ${appId}
+              --no-build            use the existing AAB
+
+            Signer options are passed to everlock-sign:
+              --pkcs11 --alias NAME --slot N --lib PATH
+
+            The service account must be invited in the Play Console with
+            release permissions, and the app must already exist there.
+            EOF
+            }
+
+            track=internal
+            status=completed
+            fraction=""
+            release_name=""
+            package="${appId}"
+            service_account=''${PLAY_SERVICE_ACCOUNT:-$HOME/.config/everlock/play-service-account.json}
+            artifact=""
+            build=1
+            sign_args=()
+
+            while (($#)); do
+              case "$1" in
+                --track) track=''${2:?--track needs a value}; shift ;;
+                --status) status=''${2:?--status needs a value}; shift ;;
+                --fraction) fraction=''${2:?--fraction needs a value}; shift ;;
+                --release-name) release_name=''${2:?--release-name needs a value}; shift ;;
+                --service-account) service_account=''${2:?--service-account needs a value}; shift ;;
+                --package) package=''${2:?--package needs a value}; shift ;;
+                --no-build) build=0 ;;
+                --pkcs11) sign_args+=(--pkcs11) ;;
+                --alias | --slot | --lib)
+                  sign_args+=("$1" "''${2:?$1 needs a value}")
+                  shift
+                  ;;
+                -h | --help) usage; exit 0 ;;
+                -*) echo "unknown option: $1" >&2; usage >&2; exit 2 ;;
+                *) artifact=$1 ;;
+              esac
+              shift
+            done
+
+            case $status in
+              draft | completed | inProgress | halted) ;;
+              *) echo "invalid --status: $status" >&2; exit 2 ;;
+            esac
+            if [[ -n $fraction && $status != inProgress ]]; then
+              echo "--fraction only applies to --status inProgress" >&2
+              exit 2
+            fi
+            if [[ ! -f $service_account ]]; then
+              echo "service-account JSON not found: $service_account" >&2
+              echo "create one in Google Cloud, enable the Google Play Android" >&2
+              echo "Developer API, invite it in the Play Console, then save the" >&2
+              echo "JSON there or point --service-account at it (see README)" >&2
+              exit 1
+            fi
+
+            ${projectPreamble}
+
+            if ((build)); then
+              ${gradle}/bin/gradle --no-daemon bundleRelease
+            fi
+
+            aab=''${artifact:-app/build/outputs/bundle/release/app-release.aab}
+            [[ -f $aab ]] || { echo "no such AAB: $aab" >&2; exit 1; }
+
+            ${sign}/bin/everlock-sign "''${sign_args[@]}" "$aab"
+
+            client_email=$(jq -er .client_email "$service_account")
+            keyfile=$(mktemp)
+            assertion=$(mktemp)
+            response=$(mktemp)
+            chmod 600 "$keyfile" "$assertion"
+            jq -er .private_key "$service_account" >"$keyfile"
+
+            edit=""
+            token=""
+            cleanup() {
+              rm -f "$keyfile" "$assertion" "$response"
+              if [[ -n $edit && -n $token ]]; then
+                curl -sS -X DELETE \
+                  "$api/applications/$package/edits/$edit" \
+                  --connect-timeout 5 --max-time 10 \
+                  -H "Authorization: Bearer $token" >/dev/null 2>&1 || true
+              fi
+            }
+            trap cleanup EXIT
+
+            # Service-account credentials: a JWT assertion signed with the
+            # JSON's private key, exchanged for an OAuth2 access token.
+            now=$(date +%s)
+            base64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+            header=$(printf '%s' '{"alg":"RS256","typ":"JWT"}' | base64url)
+            claims=$(jq -nc \
+              --arg iss "$client_email" \
+              --arg scope https://www.googleapis.com/auth/androidpublisher \
+              --arg aud https://oauth2.googleapis.com/token \
+              --argjson iat "$now" --argjson exp "$((now + 3600))" \
+              '{iss: $iss, scope: $scope, aud: $aud, iat: $iat, exp: $exp}' |
+              base64url)
+            signature=$(printf '%s.%s' "$header" "$claims" |
+              openssl dgst -sha256 -sign "$keyfile" | base64url)
+            printf '%s.%s.%s' "$header" "$claims" "$signature" >"$assertion"
+
+            token_response=$(curl -sS --connect-timeout 10 --max-time 60 \
+              https://oauth2.googleapis.com/token \
+              --data-urlencode 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer' \
+              --data-urlencode "assertion@$assertion") || {
+              echo "could not reach the Google OAuth token endpoint" >&2
+              exit 1
+            }
+            if ! token=$(jq -er .access_token <<<"$token_response" 2>/dev/null); then
+              echo "Google OAuth rejected the service account:" >&2
+              jq -r '.error_description // .error // .' <<<"$token_response" >&2 ||
+                printf '%s\n' "$token_response" >&2
+              exit 1
+            fi
+
+            call() {
+              local method=$1 url=$2 code
+              shift 2
+              code=$(curl -sS -o "$response" -w '%{http_code}' -X "$method" "$url" \
+                --connect-timeout 10 --max-time 300 \
+                -H "Authorization: Bearer $token" "$@") || {
+                echo "request failed: $method $url" >&2
+                exit 1
+              }
+              if [[ $code != 2* ]]; then
+                echo "Google Play API error (HTTP $code):" >&2
+                if ! jq -er '.error.message' "$response" 2>/dev/null >&2; then
+                  cat "$response" >&2
+                fi
+                exit 1
+              fi
+              cat "$response"
+            }
+
+            edit=$(call POST "$api/applications/$package/edits" \
+              -H 'Content-Type: application/json' -d '{}' | jq -er .id)
+
+            echo "uploading $aab to $package ($track, $status)"
+            uploaded=$(call POST \
+              "$upload_api/applications/$package/edits/$edit/bundles?uploadType=media&ackBundle=true" \
+              -H 'Content-Type: application/octet-stream' --data-binary @"$aab")
+            version_code=$(jq -er .versionCode <<<"$uploaded")
+            echo "uploaded versionCode $version_code"
+
+            release=$(jq -nc \
+              --arg name "$release_name" \
+              --arg status "$status" \
+              --arg code "$version_code" \
+              --arg fraction "$fraction" \
+              '{releases: [({versionCodes: [$code], status: $status}
+                + (if $name == "" then {} else {name: $name} end)
+                + (if $fraction == "" then {} else {userFraction: ($fraction | tonumber)} end))]}')
+            call PUT "$api/applications/$package/edits/$edit/tracks/$track" \
+              -H 'Content-Type: application/json' -d "$release" >/dev/null
+            call POST "$api/applications/$package/edits/$edit:commit" \
+              -H 'Content-Type: application/json' -d '{}' >/dev/null
+            edit=""
+
+            echo "released versionCode $version_code to $track ($status)"
+          '';
+        };
 
         apps' =
           let
             build-debug = mkBuildApp {
               name = "build-debug";
               task = "assembleDebug";
-              apk = debugApk;
+              artifact = debugApk;
               defaultOutput = "everlock-debug.apk";
               description = "Build the debug APK and copy it to ./everlock-debug.apk";
             };
             build-release = mkBuildApp {
               name = "build-release";
               task = "assembleRelease";
-              apk = releaseApk;
+              artifact = releaseApk;
               defaultOutput = "everlock-release.apk";
               description = "Build the release APK and copy it to ./everlock-release.apk";
+            };
+            build-bundle = mkBuildApp {
+              name = "build-bundle";
+              task = "bundleRelease";
+              artifact = releaseAab;
+              defaultOutput = "everlock-release.aab";
+              description = "Build the release AAB (for Play) and copy it to ./everlock-release.aab";
             };
             install-debug = mkInstallApp {
               name = "install-debug";
@@ -699,6 +982,7 @@
             inherit
               build-debug
               build-release
+              build-bundle
               install-debug
               install-release
               ;
@@ -706,6 +990,7 @@
             # Friendly aliases.
             apk = build-debug;
             release = build-release;
+            bundle = build-bundle;
             install = install-debug;
 
             lint = mkGradleApp {
@@ -729,7 +1014,13 @@
           sign = {
             type = "app";
             program = "${sign}/bin/everlock-sign";
-            meta.description = "Sign an APK with your keystore or a PKCS#11 token (YubiKey)";
+            meta.description = "Sign an APK or AAB with your keystore or a PKCS#11 token (YubiKey)";
+          };
+
+          publish = {
+            type = "app";
+            program = "${publish}/bin/everlock-publish";
+            meta.description = "Build, sign (YubiKey with --pkcs11) and upload the AAB to Google Play";
           };
         };
 
