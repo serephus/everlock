@@ -59,15 +59,6 @@ class ModelsTest {
     }
 
     @Test
-    fun daysUntilExpiry_roundsUpToWholeDays() {
-        val day = 24L * 60 * 60 * 1000
-        assertEquals(3L, lock(endDate = 1_000 + 2 * day + 1).daysUntilExpiry(now = 1_000))
-        assertEquals(1L, lock(endDate = 1_001).daysUntilExpiry(now = 1_000))
-        assertEquals(null, lock(endDate = 999).daysUntilExpiry(now = 1_000))
-        assertEquals(null, lock().daysUntilExpiry(now = 1_000))
-    }
-
-    @Test
     fun activeWindow_isReady() {
         assertEquals(
             LockStatus.Ready,

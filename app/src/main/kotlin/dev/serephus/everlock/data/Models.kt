@@ -50,8 +50,7 @@ data class Session(
 )
 
 const val EXPIRY_WARNING_DAYS = 5L
-private const val DAY_MS = 24L * 60 * 60 * 1000
-private const val EXPIRY_WARNING_MS = EXPIRY_WARNING_DAYS * DAY_MS
+private const val EXPIRY_WARNING_MS = EXPIRY_WARNING_DAYS * 24L * 60 * 60 * 1000
 
 enum class LockStatus {
     Ready,
@@ -74,12 +73,6 @@ data class LockItem(
         endDate > 0 && now > endDate -> LockStatus.Expired
         endDate > 0 && endDate - now <= EXPIRY_WARNING_MS -> LockStatus.ExpiresSoon
         else -> LockStatus.Ready
-    }
-
-    fun daysUntilExpiry(now: Long = System.currentTimeMillis()): Long? {
-        if (endDate <= 0 || now > endDate) return null
-        val remaining = endDate - now
-        return (remaining + DAY_MS - 1) / DAY_MS
     }
 }
 

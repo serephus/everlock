@@ -64,6 +64,7 @@ import dev.serephus.everlock.ui.AppUiState
 import dev.serephus.everlock.ui.components.BatteryLabel
 import dev.serephus.everlock.ui.components.StatusLabel
 import dev.serephus.everlock.ui.util.BluetoothPermissions
+import dev.serephus.everlock.ui.util.toShortDateTime
 
 @Composable
 fun LocksScreen(
@@ -336,9 +337,8 @@ private fun LockCard(
                             modifier = Modifier.size(15.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        val days = lock.daysUntilExpiry() ?: 0L
                         Text(
-                            text = "Access expires in $days ${if (days == 1L) "day" else "days"}",
+                            text = "Access expires ${lock.endDate.toShortDateTime()}",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
