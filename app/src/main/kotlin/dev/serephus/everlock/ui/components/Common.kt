@@ -209,6 +209,7 @@ fun StatusLabel(
 ) {
     val (label, color) = when (status) {
         LockStatus.Ready -> "Ready" to MaterialTheme.colorScheme.primary
+        LockStatus.ExpiresSoon -> "Expiring soon" to MaterialTheme.colorScheme.error
         LockStatus.StartsSoon -> "Starts soon" to MaterialTheme.colorScheme.tertiary
         LockStatus.Expired -> "Expired" to MaterialTheme.colorScheme.error
     }
