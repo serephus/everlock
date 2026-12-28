@@ -34,6 +34,15 @@ private val previewLocks = listOf(
         startDate = 0,
         endDate = 0,
     ),
+    LockItem(
+        id = 3,
+        name = "Storage unit",
+        mac = "77:88:99:AA:BB:CC",
+        battery = 64,
+        lockData = "data",
+        startDate = 0,
+        endDate = System.currentTimeMillis() + 2L * 24 * 60 * 60 * 1000,
+    ),
 )
 
 @Preview(name = "Login", widthDp = 400, heightDp = 860, showBackground = true)

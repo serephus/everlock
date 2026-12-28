@@ -51,10 +51,18 @@ class ModelsTest {
     }
 
     @Test
+    fun keyExpiringWithinFiveDays_expiresSoon() {
+        val day = 24L * 60 * 60 * 1000
+        assertEquals(LockStatus.ExpiresSoon, lock(endDate = 5_000 + 3 * day).status(now = 5_000))
+        assertEquals(LockStatus.ExpiresSoon, lock(endDate = 5_000 + 5 * day).status(now = 5_000))
+        assertEquals(LockStatus.Ready, lock(endDate = 5_000 + 5 * day + 1).status(now = 5_000))
+    }
+
+    @Test
     fun activeWindow_isReady() {
         assertEquals(
             LockStatus.Ready,
-            lock(startDate = 1_000, endDate = 10_000).status(now = 5_000),
+            lock(startDate = 1_000, endDate = 5_000 + 6 * 24 * 60 * 60 * 1000).status(now = 5_000),
         )
     }
 

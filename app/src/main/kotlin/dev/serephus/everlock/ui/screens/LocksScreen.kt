@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VpnKey
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -63,6 +64,7 @@ import dev.serephus.everlock.ui.AppUiState
 import dev.serephus.everlock.ui.components.BatteryLabel
 import dev.serephus.everlock.ui.components.StatusLabel
 import dev.serephus.everlock.ui.util.BluetoothPermissions
+import dev.serephus.everlock.ui.util.toShortDateTime
 
 @Composable
 fun LocksScreen(
@@ -265,7 +267,8 @@ private fun LockCard(
     onClick: () -> Unit,
 ) {
     val status = lock.status()
-    val ready = status == LockStatus.Ready
+    val ready = status == LockStatus.Ready || status == LockStatus.ExpiresSoon
+    val expiringSoon = status == LockStatus.ExpiresSoon
 
     Card(
         onClick = onClick,
@@ -323,6 +326,23 @@ private fun LockCard(
                     BatteryLabel(battery = lock.battery)
                     Spacer(Modifier.width(10.dp))
                     StatusLabel(status = status)
+                }
+                if (expiringSoon) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = "Access expires ${lock.endDate.toShortDateTime()}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
 

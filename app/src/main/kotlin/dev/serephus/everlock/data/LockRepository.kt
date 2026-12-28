@@ -70,8 +70,14 @@ class TtlockRepository(
                 response.list
                     .mapNotNull { it.toLockItem() }
                     .sortedWith(
-                        compareByDescending<LockItem> { it.status(now) == LockStatus.Ready }
-                            .thenBy { it.name.lowercase() },
+                        compareBy<LockItem> {
+                            when (it.status(now)) {
+                                LockStatus.Ready -> 0
+                                LockStatus.ExpiresSoon -> 1
+                                LockStatus.StartsSoon -> 2
+                                LockStatus.Expired -> 3
+                            }
+                        }.thenBy { it.name.lowercase() },
                     )
             }
         }
