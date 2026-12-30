@@ -99,6 +99,7 @@ class AppViewModelTest {
         advanceUntilIdle()
 
         assertEquals(61, viewModel.state.value.locks.first().battery)
+        assertEquals(listOf(Triple(sampleLock().lockId, 61, "token")), repository.batteryReports)
         assertEquals("Unlocked Front door", viewModel.state.value.message)
         assertEquals(1L, viewModel.state.value.unlockSuccessSequence)
         assertNull(viewModel.state.value.unlockingLockId)
@@ -180,10 +181,12 @@ private class FakeRepository : LockRepository {
     var locksResult: Result<List<LockItem>> = Result.success(listOf(sampleLock()))
     var unlockResult: Result<BleUnlockResult> =
         Result.success(BleUnlockResult(80, 0, 0))
+    var reportBatteryResult: Result<Unit> = Result.success(Unit)
 
     val loginCalls = mutableListOf<Pair<String, String>>()
     var loadLocksCalls = 0
     val unlockCalls = mutableListOf<LockItem>()
+    val batteryReports = mutableListOf<Triple<Int, Int, String>>()
 
     override suspend fun login(account: String, password: String): Result<Session> {
         loginCalls += account to password
@@ -198,6 +201,15 @@ private class FakeRepository : LockRepository {
     override suspend fun unlock(lock: LockItem): Result<BleUnlockResult> {
         unlockCalls += lock
         return unlockResult
+    }
+
+    override suspend fun reportBattery(
+        session: Session,
+        lock: LockItem,
+        battery: Int,
+    ): Result<Unit> {
+        batteryReports += Triple(lock.lockId, battery, session.accessToken)
+        return reportBatteryResult
     }
 }
 
@@ -244,6 +256,7 @@ private fun sampleLock(
     battery: Int = 80,
 ) = LockItem(
     id = id,
+    lockId = id + 100,
     name = "Front door",
     mac = "AA:BB:CC:DD:EE:FF",
     battery = battery,

@@ -29,6 +29,16 @@ interface TtlockApi {
         @Query("pageSize") pageSize: Int,
         @Query("date") date: Long,
     ): KeyListResponse
+
+    @FormUrlEncoded
+    @POST("v3/lock/updateElectricQuantity")
+    suspend fun updateElectricQuantity(
+        @Field("clientId") clientId: String,
+        @Field("accessToken") accessToken: String,
+        @Field("lockId") lockId: Int,
+        @Field("electricQuantity") electricQuantity: Int,
+        @Field("date") date: Long,
+    ): SimpleResponse
 }
 
 object TtlockApiFactory {
