@@ -8,6 +8,7 @@ interface LockRepository {
     suspend fun login(account: String, password: String): Result<Session>
     suspend fun loadLocks(session: Session): Result<List<LockItem>>
     suspend fun unlock(lock: LockItem): Result<BleUnlockResult>
+    suspend fun reportBattery(session: Session, lock: LockItem, battery: Int): Result<Unit>
 }
 
 class TtlockRepository(
@@ -91,6 +92,28 @@ class TtlockRepository(
             return Result.failure(TtlockException("This key is not active yet."))
         }
         return ble.unlock(lock.lockData)
+    }
+
+    override suspend fun reportBattery(
+        session: Session,
+        lock: LockItem,
+        battery: Int,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        resultOf {
+            val response = api.updateElectricQuantity(
+                clientId = TtlockConfig.CLIENT_ID,
+                accessToken = session.accessToken,
+                lockId = lock.lockId,
+                electricQuantity = battery,
+                date = System.currentTimeMillis(),
+            )
+            if (response.errcode != 0) {
+                throw TtlockException(
+                    response.errmsg?.takeIf { it.isNotBlank() }
+                        ?: "Could not report the lock battery.",
+                )
+            }
+        }
     }
 }
 

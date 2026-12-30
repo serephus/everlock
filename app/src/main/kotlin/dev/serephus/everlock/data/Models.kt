@@ -43,6 +43,11 @@ data class KeyDto(
     val timezoneRawOffset: Long = 0,
 )
 
+data class SimpleResponse(
+    val errcode: Int = 0,
+    val errmsg: String? = null,
+)
+
 data class Session(
     val accessToken: String,
     val uid: Int,
@@ -61,6 +66,7 @@ enum class LockStatus {
 
 data class LockItem(
     val id: Int,
+    val lockId: Int,
     val name: String,
     val mac: String?,
     val battery: Int,
@@ -83,6 +89,7 @@ fun KeyDto.toLockItem(): LockItem? {
         ?: "Lock $lockId"
     return LockItem(
         id = keyId,
+        lockId = lockId,
         name = displayName,
         mac = lockMac?.takeIf { it.isNotBlank() },
         battery = electricQuantity.coerceIn(0, 100),

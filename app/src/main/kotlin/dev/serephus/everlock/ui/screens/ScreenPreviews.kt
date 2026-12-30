@@ -18,6 +18,7 @@ private val previewSession = Session(
 private val previewLocks = listOf(
     LockItem(
         id = 1,
+        lockId = 101,
         name = "Front door",
         mac = "AA:BB:CC:DD:EE:FF",
         battery = 82,
@@ -27,6 +28,7 @@ private val previewLocks = listOf(
     ),
     LockItem(
         id = 2,
+        lockId = 102,
         name = "Bike shed",
         mac = "11:22:33:44:55:66",
         battery = 18,

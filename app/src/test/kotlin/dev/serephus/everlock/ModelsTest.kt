@@ -29,6 +29,7 @@ class ModelsTest {
 
         assertEquals("Rental door", aliased.name)
         assertEquals(10, aliased.id)
+        assertEquals(99, aliased.lockId)
         assertEquals(100, aliased.battery)
 
         val fallback = KeyDto(lockId = 42, lockData = "data").toLockItem()!!
@@ -71,6 +72,7 @@ class ModelsTest {
         endDate: Long = 0,
     ) = LockItem(
         id = 1,
+        lockId = 11,
         name = "Test",
         mac = null,
         battery = 50,

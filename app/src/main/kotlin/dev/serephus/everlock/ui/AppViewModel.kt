@@ -142,6 +142,11 @@ class AppViewModel(
                             unlockSuccessSequence = current.unlockSuccessSequence + 1,
                         )
                     }
+                    _state.value.session?.let { session ->
+                        viewModelScope.launch {
+                            repository.reportBattery(session, lock, result.battery)
+                        }
+                    }
                 }
                 .onFailure { error ->
                     _state.update {
