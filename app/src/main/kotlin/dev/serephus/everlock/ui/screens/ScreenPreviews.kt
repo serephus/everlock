@@ -38,6 +38,7 @@ private val previewLocks = listOf(
     ),
     LockItem(
         id = 3,
+        lockId = 103,
         name = "Storage unit",
         mac = "77:88:99:AA:BB:CC",
         battery = 64,
