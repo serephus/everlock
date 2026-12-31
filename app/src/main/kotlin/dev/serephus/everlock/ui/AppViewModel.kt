@@ -146,6 +146,9 @@ class AppViewModel(
                         viewModelScope.launch {
                             repository.reportBattery(session, lock, result.battery)
                         }
+                        viewModelScope.launch {
+                            repository.syncAfterUnlock(session, lock)
+                        }
                     }
                 }
                 .onFailure { error ->

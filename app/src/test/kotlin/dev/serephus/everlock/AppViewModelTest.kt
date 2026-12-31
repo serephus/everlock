@@ -100,6 +100,7 @@ class AppViewModelTest {
 
         assertEquals(61, viewModel.state.value.locks.first().battery)
         assertEquals(listOf(Triple(sampleLock().lockId, 61, "token")), repository.batteryReports)
+        assertEquals(listOf(sampleLock().lockId to "token"), repository.syncCalls)
         assertEquals("Unlocked Front door", viewModel.state.value.message)
         assertEquals(1L, viewModel.state.value.unlockSuccessSequence)
         assertNull(viewModel.state.value.unlockingLockId)
@@ -123,6 +124,8 @@ class AppViewModelTest {
         assertEquals("This key has expired.", viewModel.state.value.message)
         assertEquals(0L, viewModel.state.value.unlockSuccessSequence)
         assertNull(viewModel.state.value.unlockingLockId)
+        assertTrue(repository.batteryReports.isEmpty())
+        assertTrue(repository.syncCalls.isEmpty())
     }
 
     @Test
@@ -187,6 +190,7 @@ private class FakeRepository : LockRepository {
     var loadLocksCalls = 0
     val unlockCalls = mutableListOf<LockItem>()
     val batteryReports = mutableListOf<Triple<Int, Int, String>>()
+    val syncCalls = mutableListOf<Pair<Int, String>>()
 
     override suspend fun login(account: String, password: String): Result<Session> {
         loginCalls += account to password
@@ -210,6 +214,14 @@ private class FakeRepository : LockRepository {
     ): Result<Unit> {
         batteryReports += Triple(lock.lockId, battery, session.accessToken)
         return reportBatteryResult
+    }
+
+    override suspend fun syncAfterUnlock(
+        session: Session,
+        lock: LockItem,
+    ): Result<Unit> {
+        syncCalls += lock.lockId to session.accessToken
+        return Result.success(Unit)
     }
 }
 

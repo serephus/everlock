@@ -9,6 +9,7 @@ interface LockRepository {
     suspend fun loadLocks(session: Session): Result<List<LockItem>>
     suspend fun unlock(lock: LockItem): Result<BleUnlockResult>
     suspend fun reportBattery(session: Session, lock: LockItem, battery: Int): Result<Unit>
+    suspend fun syncAfterUnlock(session: Session, lock: LockItem): Result<Unit>
 }
 
 class TtlockRepository(
@@ -114,6 +115,41 @@ class TtlockRepository(
                 )
             }
         }
+    }
+
+    override suspend fun syncAfterUnlock(
+        session: Session,
+        lock: LockItem,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        var firstError: Throwable? = null
+
+        val logResult = ble.readOperationLog(lock.lockData)
+        val records = logResult.getOrNull()?.trim()
+        logResult.exceptionOrNull()?.let { firstError = it }
+
+        ble.setLockTime(lock.lockData, System.currentTimeMillis())
+            .exceptionOrNull()
+            ?.let { if (firstError == null) firstError = it }
+
+        if (!records.isNullOrBlank() && records != "[]") {
+            resultOf {
+                val response = api.uploadRecords(
+                    clientId = TtlockConfig.CLIENT_ID,
+                    accessToken = session.accessToken,
+                    lockId = lock.lockId,
+                    records = records,
+                    date = System.currentTimeMillis(),
+                )
+                if (response.errcode != 0) {
+                    throw TtlockException(
+                        response.errmsg?.takeIf { it.isNotBlank() }
+                            ?: "Could not upload the lock records.",
+                    )
+                }
+            }.exceptionOrNull()?.let { if (firstError == null) firstError = it }
+        }
+
+        firstError?.let { Result.failure(it) } ?: Result.success(Unit)
     }
 }
 
