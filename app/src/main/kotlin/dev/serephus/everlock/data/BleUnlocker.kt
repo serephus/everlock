@@ -2,7 +2,10 @@ package dev.serephus.everlock.data
 
 import com.ttlock.bl.sdk.api.TTLockClient
 import com.ttlock.bl.sdk.callback.ControlLockCallback
+import com.ttlock.bl.sdk.callback.GetOperationLogCallback
+import com.ttlock.bl.sdk.callback.SetLockTimeCallback
 import com.ttlock.bl.sdk.constant.ControlAction
+import com.ttlock.bl.sdk.constant.LogType
 import com.ttlock.bl.sdk.entity.ControlLockResult
 import com.ttlock.bl.sdk.entity.LockError
 import kotlin.coroutines.resume
@@ -20,6 +23,8 @@ data class BleUnlockResult(
 
 interface BleUnlocker {
     suspend fun unlock(lockData: String): Result<BleUnlockResult>
+    suspend fun readOperationLog(lockData: String): Result<String>
+    suspend fun setLockTime(lockData: String, timestamp: Long): Result<Unit>
 }
 
 /**
@@ -37,35 +42,80 @@ class TtlockBleUnlocker : BleUnlocker {
             return failure("This key has no lock data. Refresh and try again.")
         }
 
+        return sdkCall("The lock did not respond. Move closer and try again.") { onSuccess, onFail ->
+            TTLockClient.getDefault().controlLock(
+                ControlAction.UNLOCK,
+                lockData,
+                object : ControlLockCallback {
+                    override fun onControlLockSuccess(result: ControlLockResult) {
+                        onSuccess(
+                            BleUnlockResult(
+                                battery = result.battery.coerceIn(0, 100),
+                                lockTime = result.lockTime,
+                                uniqueId = result.uniqueid,
+                            ),
+                        )
+                    }
+
+                    override fun onFail(error: LockError) = onFail(error)
+                },
+            )
+        }
+    }
+
+    override suspend fun readOperationLog(lockData: String): Result<String> {
+        if (lockData.isBlank()) {
+            return failure("This key has no lock data. Refresh and try again.")
+        }
+
+        return sdkCall("The lock did not return its operation log.") { onSuccess, onFail ->
+            TTLockClient.getDefault().getOperationLog(
+                LogType.NEW,
+                lockData,
+                object : GetOperationLogCallback {
+                    override fun onGetLogSuccess(log: String) = onSuccess(log)
+                    override fun onFail(error: LockError) = onFail(error)
+                },
+            )
+        }
+    }
+
+    override suspend fun setLockTime(lockData: String, timestamp: Long): Result<Unit> {
+        if (lockData.isBlank()) {
+            return failure("This key has no lock data. Refresh and try again.")
+        }
+
+        return sdkCall("The lock did not accept the time update.") { onSuccess, onFail ->
+            TTLockClient.getDefault().setLockTime(
+                timestamp,
+                lockData,
+                object : SetLockTimeCallback {
+                    override fun onSetTimeSuccess() = onSuccess(Unit)
+                    override fun onFail(error: LockError) = onFail(error)
+                },
+            )
+        }
+    }
+
+    private suspend fun <T> sdkCall(
+        timeoutMessage: String,
+        start: (onSuccess: (T) -> Unit, onFail: (LockError) -> Unit) -> Unit,
+    ): Result<T> {
         val outcome = try {
             withContext(Dispatchers.Main.immediate) {
-                withTimeoutOrNull(UNLOCK_TIMEOUT_MS) {
-                    suspendCancellableCoroutine<Result<BleUnlockResult>> { continuation ->
-                        TTLockClient.getDefault().controlLock(
-                            ControlAction.UNLOCK,
-                            lockData,
-                            object : ControlLockCallback {
-                                override fun onControlLockSuccess(result: ControlLockResult) {
-                                    if (continuation.isActive) {
-                                        continuation.resume(
-                                            Result.success(
-                                                BleUnlockResult(
-                                                    battery = result.battery.coerceIn(0, 100),
-                                                    lockTime = result.lockTime,
-                                                    uniqueId = result.uniqueid,
-                                                ),
-                                            ),
-                                        )
-                                    }
-                                }
-
-                                override fun onFail(error: LockError) {
-                                    if (continuation.isActive) {
-                                        continuation.resume(failure(errorMessage(error)))
-                                    }
-                                }
-                            },
-                        )
+                withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
+                    suspendCancellableCoroutine<Result<T>> { continuation ->
+                        val onSuccess: (T) -> Unit = { value ->
+                            if (continuation.isActive) {
+                                continuation.resume(Result.success(value))
+                            }
+                        }
+                        val onFail: (LockError) -> Unit = { error ->
+                            if (continuation.isActive) {
+                                continuation.resume(failure(errorMessage(error)))
+                            }
+                        }
+                        start(onSuccess, onFail)
                     }
                 }
             }
@@ -75,10 +125,10 @@ class TtlockBleUnlocker : BleUnlocker {
             return failure(throwable.message ?: "Unlock failed.")
         }
 
-        return outcome ?: failure("The lock did not respond. Move closer and try again.")
+        return outcome ?: failure(timeoutMessage)
     }
 
-    private fun failure(message: String): Result<BleUnlockResult> =
+    private fun <T> failure(message: String): Result<T> =
         Result.failure(TtlockException(message))
 
     private fun errorMessage(error: LockError): String = when (error) {
@@ -107,6 +157,6 @@ class TtlockBleUnlocker : BleUnlocker {
     }
 
     private companion object {
-        const val UNLOCK_TIMEOUT_MS = 35_000L
+        const val REQUEST_TIMEOUT_MS = 35_000L
     }
 }

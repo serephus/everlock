@@ -39,6 +39,16 @@ interface TtlockApi {
         @Field("electricQuantity") electricQuantity: Int,
         @Field("date") date: Long,
     ): SimpleResponse
+
+    @FormUrlEncoded
+    @POST("v3/lockRecord/upload")
+    suspend fun uploadRecords(
+        @Field("clientId") clientId: String,
+        @Field("accessToken") accessToken: String,
+        @Field("lockId") lockId: Int,
+        @Field("records") records: String,
+        @Field("date") date: Long,
+    ): SimpleResponse
 }
 
 object TtlockApiFactory {
